@@ -35,12 +35,16 @@ std::vector<Detection> postprocess_yolo11(
     int img_w, int img_h,
     int model_input_size,
     float conf_threshold,
-    float nms_threshold) {
+    float nms_threshold,
+    int batch_idx) {
 
     const int num_classes = 6;
 
     int dim1 = (output_dims.size() >= 2) ? output_dims[output_dims.size() - 2] : 84;
     int dim2 = (output_dims.size() >= 1) ? output_dims[output_dims.size() - 1] : 8400;
+
+    size_t batch_stride = static_cast<size_t>(dim1) * dim2;
+    const float* data = trt_output.data() + batch_idx * batch_stride;
 
     int num_anchors;
     bool transposed;
@@ -71,9 +75,9 @@ std::vector<Detection> postprocess_yolo11(
         for (int c = 0; c < num_classes; ++c) {
             float val;
             if (transposed) {
-                val = trt_output[i * (4 + num_classes) + (4 + c)];
+                val = data[i * (4 + num_classes) + (4 + c)];
             } else {
-                val = trt_output[(4 + c) * num_anchors + i];
+                val = data[(4 + c) * num_anchors + i];
             }
             max_cls_val = std::max(max_cls_val, val);
             min_cls_val = std::min(min_cls_val, val);
@@ -94,15 +98,15 @@ std::vector<Detection> postprocess_yolo11(
     for (int i = 0; i < num_anchors; ++i) {
         float cx, cy, w, h;
         if (transposed) {
-            cx = trt_output[i * (4 + num_classes) + 0];
-            cy = trt_output[i * (4 + num_classes) + 1];
-            w  = trt_output[i * (4 + num_classes) + 2];
-            h  = trt_output[i * (4 + num_classes) + 3];
+            cx = data[i * (4 + num_classes) + 0];
+            cy = data[i * (4 + num_classes) + 1];
+            w  = data[i * (4 + num_classes) + 2];
+            h  = data[i * (4 + num_classes) + 3];
         } else {
-            cx = trt_output[0 * num_anchors + i];
-            cy = trt_output[1 * num_anchors + i];
-            w  = trt_output[2 * num_anchors + i];
-            h  = trt_output[3 * num_anchors + i];
+            cx = data[0 * num_anchors + i];
+            cy = data[1 * num_anchors + i];
+            w  = data[2 * num_anchors + i];
+            h  = data[3 * num_anchors + i];
         }
 
         float max_cls_score = -1e9f;
@@ -110,9 +114,9 @@ std::vector<Detection> postprocess_yolo11(
         for (int c = 0; c < num_classes; ++c) {
             float val;
             if (transposed) {
-                val = trt_output[i * (4 + num_classes) + (4 + c)];
+                val = data[i * (4 + num_classes) + (4 + c)];
             } else {
-                val = trt_output[(4 + c) * num_anchors + i];
+                val = data[(4 + c) * num_anchors + i];
             }
             if (val > max_cls_score) {
                 max_cls_score = val;

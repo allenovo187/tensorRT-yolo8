@@ -48,12 +48,12 @@ cmake .. && make
 
 ```bash
 # 默认读取 test.jpg，也可以指定路径
-./infer [engine_path] [image_path]
-# 输出：result.jpg（带检测框）
+./infer [engine_path] [image_nums] [image_path]
+# 输出：result_batchX.jpg（带检测框）
 ```
 
 ### 6. 性能测试（可选）
 
 ```bash
-./benchmark [engine_path] [image_path] [warmup] [iters]
+./benchmark [engine_path] [image_nums] [image_path] [warmup] [iters]
 ```

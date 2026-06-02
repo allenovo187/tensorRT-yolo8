@@ -52,8 +52,7 @@ public:
     int getNbIOTensors() const { return engine_->getNbIOTensors(); }
     const char* getIOTensorName(int index) const { return engine_->getIOTensorName(index); }
     bool isInput(const std::string& name) const;
-
-private:
+    bool setupTensors();
     std::unique_ptr<ArenaTrtAllocator> trt_allocator_;
     std::unique_ptr<nvinfer1::IRuntime, TrtDeleter> runtime_;
     std::unique_ptr<nvinfer1::ICudaEngine, TrtDeleter> engine_;
@@ -67,6 +66,4 @@ private:
         bool is_input;
     };
     std::vector<TensorInfo> tensors_;
-
-    bool setupTensors();
 };
