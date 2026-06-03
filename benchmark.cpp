@@ -56,65 +56,69 @@ int main(int argc, char* argv[]) {
         // ==================== CPU Path ====================
         {
             std::vector<double> t;
+            nvinfer1::Dims od = engine.getOutputDims();
+            std::vector<int> os(od.d, od.d + od.nbDims);
+            std::vector<float> output;
             for (int i = 0; i < warmup + iters; ++i) {
                 timer.tick();
                 std::vector<float> input;
                 preprocess_yolo_with_info(img, input);
-                std::vector<float> output;
                 engine.infer(input, output, stream);
-                nvinfer1::Dims od = engine.getOutputDims();
-                std::vector<int> os(od.d, od.d + od.nbDims);
                 postprocess_yolo11(output, os, img.cols, img.rows);
                 if (i >= warmup) t.push_back(timer.tock_ms());
             }
             results.push_back({"CPU-batch1", avg(t), med(t)});
         }
+        cudaDeviceSynchronize();
 
         // ==================== GPU Path ====================
         {
             PreprocessContext pctx;
             std::vector<double> t;
+            void* d_in = engine.getInputDevicePtr();
+            nvinfer1::Dims od = engine.getOutputDims();
+            std::vector<int> os(od.d, od.d + od.nbDims);
+            std::vector<float> output;
             for (int i = 0; i < warmup + iters; ++i) {
                 timer.tick();
-                auto* d_in = engine.getInputDevicePtr();
                 preprocess_yolo_gpu(img, static_cast<float*>(d_in), pctx, stream);
-                std::vector<float> output;
                 engine.inferFromDevice(static_cast<float*>(d_in), output, stream);
-                nvinfer1::Dims od = engine.getOutputDims();
-                std::vector<int> os(od.d, od.d + od.nbDims);
                 postprocess_yolo11(output, os, img.cols, img.rows);
                 if (i >= warmup) t.push_back(timer.tock_ms());
             }
             results.push_back({"GPU-batch1", avg(t), med(t)});
         }
+        cudaDeviceSynchronize();
 
         // ==================== 4x batch=1 ====================
         {
             std::vector<cv::Mat> images(4, img);
             PreprocessContext pctx;
+            void* d_in = engine.getInputDevicePtr();
+            nvinfer1::Dims od = engine.getOutputDims();
+            std::vector<int> os(od.d, od.d + od.nbDims);
+            std::vector<float> out;
             std::vector<double> t;
             for (int i = 0; i < warmup + iters; ++i) {
                 timer.tick();
                 for (int b = 0; b < 4; ++b) {
-                    auto* d_in = engine.getInputDevicePtr();
                     preprocess_yolo_gpu(images[b], static_cast<float*>(d_in), pctx, stream);
-                    std::vector<float> out;
                     engine.inferFromDevice(static_cast<float*>(d_in), out, stream);
-                    nvinfer1::Dims od = engine.getOutputDims();
-                    std::vector<int> os(od.d, od.d + od.nbDims);
                     postprocess_yolo11(out, os, images[b].cols, images[b].rows);
                 }
                 if (i >= warmup) t.push_back(timer.tock_ms());
             }
             results.push_back({"4 x batch1", avg(t), med(t)});
         }
+        cudaDeviceSynchronize();
 
         // ==================== 1x batch=4 ====================
         {
             arena.reset();
             engine.setInputDimensions(nvinfer1::Dims4{4, 3, 640, 640});
-            if (!engine.setupTensors())
-                throw std::runtime_error("Failed to setup tensors for batch=4");
+            // setInputDimensions already binds output tensors; setupTensors is NOT needed,
+            // calling it again would double-allocate memory in the bump arena.
+            // engine.setupTensors();
 
             std::vector<cv::Mat> images(4, img);
             CudaStream sb;
@@ -122,15 +126,15 @@ int main(int argc, char* argv[]) {
             float* d_batch = static_cast<float*>(engine.getInputDevicePtr());
             const int plane = 3 * 640 * 640;
             std::vector<double> t;
+            nvinfer1::Dims od = engine.getOutputDims();
+            std::vector<int> os(od.d, od.d + od.nbDims);
+            std::vector<float> output;
 
             for (int i = 0; i < warmup + iters; ++i) {
                 timer.tick();
                 for (int b = 0; b < 4; ++b)
                     preprocess_yolo_gpu(images[b], d_batch + b * plane, pctx, sb);
-                std::vector<float> output;
                 engine.inferFromDevice(d_batch, output, sb);
-                nvinfer1::Dims od = engine.getOutputDims();
-                std::vector<int> os(od.d, od.d + od.nbDims);
                 for (int b = 0; b < 4; ++b)
                     postprocess_yolo11(output, os, images[b].cols, images[b].rows, 640, 0.25f, 0.45f, b);
                 if (i >= warmup) t.push_back(timer.tock_ms());

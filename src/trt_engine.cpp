@@ -154,22 +154,23 @@ bool TrtEngine::setInputDimensions(const nvinfer1::Dims& dims, const std::string
     }
 
     for (auto& t : tensors_) {
-        if (!t.is_input) {
-            Dims out_dims = context_->getTensorShape(t.name.c_str());
-            size_t volume = 0;
-            if (!calculateVolume(out_dims, volume)) {
-                return false;
-            }
-            size_t bytes = volume * sizeof(float);
-            void* ptr = arena_->allocate(bytes);
-            if (!ptr) {
-                std::cerr << "[TrtEngine] Failed to reallocate output tensor" << std::endl;
-                return false;
-            }
-            t.device_ptr = ptr;
-            t.bytes = bytes;
-            context_->setTensorAddress(t.name.c_str(), ptr);
+        Dims new_dims = context_->getTensorShape(t.name.c_str());
+        size_t volume = 0;
+        if (!calculateVolume(new_dims, volume)) {
+            return false;
         }
+        size_t bytes = volume * sizeof(float);
+        // already large enough? reuse
+        if (bytes <= t.bytes) continue;
+
+        void* ptr = arena_->allocate(bytes);
+        if (!ptr) {
+            std::cerr << "[TrtEngine] Failed to reallocate tensor " << t.name << std::endl;
+            return false;
+        }
+        t.device_ptr = ptr;
+        t.bytes = bytes;
+        context_->setTensorAddress(t.name.c_str(), ptr);
     }
     return true;
 }

@@ -37,10 +37,6 @@ int main(int argc, char* argv[]) {
         if (batch_size > 1) {
             arena.reset();
             engine.setInputDimensions(nvinfer1::Dims4{batch_size, 3, 640, 640});
-            if (!engine.setupTensors()) {
-                throw std::runtime_error("Failed to setup tensors for batch=" +
-                                         std::to_string(batch_size));
-            }
         }
 
         std::vector<cv::Mat> images;
